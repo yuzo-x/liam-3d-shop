@@ -125,6 +125,29 @@
       ],
       "image": "foto-mx82bk3i.webp",
       "active": true
+    },
+    {
+      "id": "omx82c3pwdw3",
+      "title": "Nee Doh Squishy",
+      "category": "Fidget",
+      "desc": "",
+      "price": 5,
+      "colors": [
+        "Schwarz",
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
+      ],
+      "image": "foto-mx82cbj8.webp",
+      "active": true
     }
   ]
 }
