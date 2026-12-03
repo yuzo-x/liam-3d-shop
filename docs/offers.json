@@ -19,18 +19,42 @@
       "price": 3.5,
       "colors": [
         "Schwarz",
-        "blau",
-        "rot",
-        "orange",
-        "weiß",
-        "lila",
-        "grün",
-        "pink",
-        "matt schwarz",
-        "grün gold schwarz",
-        "gold"
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
       ],
       "image": "foto-mx821cby.webp",
+      "active": true
+    },
+    {
+      "id": "omx8260d48t8",
+      "title": "12-in-1  Fidget",
+      "category": "Fidget",
+      "desc": "12-in-1 Fidget Toy.",
+      "price": 3.5,
+      "colors": [
+        "Schwarz",
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
+      ],
+      "image": "foto-mx827npx.webp",
       "active": true
     }
   ]
