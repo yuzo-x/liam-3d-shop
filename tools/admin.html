@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Shop-Admin · Liam</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .bar{position:sticky;top:0;z-index:5;background:rgba(0,0,0,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);margin:0 -24px 24px;padding:14px 24px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+  .off{opacity:.55}
+  .thumbBig{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line);margin-bottom:10px;background:var(--surface-2)}
+  .result{margin-top:14px;font-size:13px;white-space:pre-wrap;color:var(--muted)}
+  .result.bad{color:var(--danger)}
+  .result.good{color:var(--signal)}
+  select{background:#000;color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><div class="logo">L</div><div><h1>Shop-Admin</h1><p class="sub">Änderungen hier → „Veröffentlichen“ → GitHub-Seite aktualisiert sich</p></div></div>
+  </header>
+
+  <div class="bar">
+    <span id="state" class="muted">Lade …</span>
+    <div class="row">
+      <button class="ghost" id="saveLocal" type="button">Nur speichern</button>
+      <button class="btn" id="publish" type="button">Veröffentlichen</button>
+    </div>
+  </div>
+
+  <div id="result" class="result"></div>
+
+  <section class="card pad" style="margin-bottom:20px">
+    <h2>Kontakt & Kategorien</h2>
+    <div class="grid2">
+      <label>WhatsApp (Ländervorwahl ohne +, z. B. 4917012345678)<input id="wa" inputmode="numeric"></label>
+      <label>E-Mail (optional)<input id="mail" type="email"></label>
+    </div>
+    <label>Kategorien (durch Komma getrennt)<input id="cats"></label>
+  </section>
+
+  <section class="card pad">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <h2 style="margin:0">Angebote</h2>
+      <button class="btn sm" id="addOffer" type="button">+ Neues Angebot</button>
+    </div>
+    <div id="offers" class="list"></div>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let data = { contact: {}, categories: [], offers: [] };
+let dirty = false;
+const setState = (t, cls = '') => { $('#state').textContent = t; $('#state').className = cls || 'muted'; };
+const show = (msg, bad = false) => { $('#result').className = 'result ' + (bad ? 'bad' : ''); $('#result').textContent = msg; };
+const newId = () => 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+function render(){
+  $('#wa').value = data.contact.whatsapp || '';
+  $('#mail').value = data.contact.email || '';
+  $('#cats').value = (data.categories || []).join(', ');
+  $('#offers').innerHTML = data.offers.map((o, i) => `
+    <div class="card pad ${o.active === false ? 'off' : ''}" data-i="${i}">
+      <div class="grid2">
+        <div>
+          ${o.image ? `<img class="thumbBig" src="/images/${esc(o.image)}" alt="">` : `<div class="thumbBig" style="display:grid;place-items:center;color:var(--muted);font-size:12px">kein Bild</div>`}
+          <label>Foto hochladen<input type="file" accept="image/*" data-photo="${i}"></label>
+        </div>
+        <div>
+          <label>Titel<input data-f="title" value="${esc(o.title)}"></label>
+          <div class="grid2" style="gap:10px">
+            <label>Kategorie<select data-f="category">${(data.categories || []).map(c => `<option ${c === o.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+            <label>Preis (€)<input data-f="price" type="number" step="0.5" min="0" value="${esc(o.price)}"></label>
+          </div>
+          <label>Beschreibung<textarea data-f="desc" rows="2">${esc(o.desc)}</textarea></label>
+          <label>Farben (Komma, leer = keine Auswahl)<input data-f="colors" value="${esc((o.colors || []).join(', '))}"></label>
+          <label class="check"><input type="checkbox" data-f="active" ${o.active !== false ? 'checked' : ''}> Im Shop sichtbar</label>
+          <div class="row" style="margin-top:6px"><button class="ghost danger" data-del="${i}" type="button">Löschen</button></div>
+        </div>
+      </div>
+    </div>`).join('') || '<p class="muted">Noch keine Angebote.</p>';
+}
+
+// Eingaben in data übernehmen, bevor gespeichert wird
+function collect(){
+  data.contact = { whatsapp: $('#wa').value.replace(/\D/g, ''), email: $('#mail').value.trim() };
+  data.categories = $('#cats').value.split(',').map(s => s.trim()).filter(Boolean);
+  document.querySelectorAll('[data-i]').forEach(card => {
+    const o = data.offers[+card.dataset.i];
+    card.querySelectorAll('[data-f]').forEach(el => {
+      const f = el.dataset.f;
+      if (f === 'active') o.active = el.checked;
+      else if (f === 'colors') o.colors = el.value.split(',').map(s => s.trim()).filter(Boolean);
+      else if (f === 'price') o.price = el.value;
+      else o[f] = el.value;
+    });
+  });
+}
+
+async function api(path, opts = {}){
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Fehler');
+  return j;
+}
+async function saveLocal(){
+  collect();
+  await api('/api/data', { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
+  dirty = false; setState('Lokal gespeichert', 'good');
+}
+
+$('#addOffer').onclick = () => {
+  collect();
+  data.offers.push({ id: newId(), title: '', category: data.categories[0] || 'Sonstiges', desc: '', price: 0, colors: [], image: '', active: true });
+  render(); dirty = true; setState('Ungespeichert', 'warn');
+};
+$('#offers').onclick = async e => {
+  const del = e.target.closest('[data-del]'); if (!del) return;
+  if (!confirm('Dieses Angebot wirklich löschen?')) return;
+  collect(); data.offers.splice(+del.dataset.del, 1); render(); dirty = true; setState('Ungespeichert', 'warn');
+};
+$('#offers').onchange = async e => {
+  const inp = e.target.closest('[data-photo]'); if (!inp || !inp.files[0]) return;
+  const i = +inp.dataset.photo; const file = inp.files[0];
+  try {
+    setState('Foto wird hochgeladen …');
+    const name = (data.offers[i].title || 'foto');
+    const r = await api('/api/upload?name=' + encodeURIComponent(name), { method: 'POST', headers: {'Content-Type': file.type}, body: file });
+    collect(); data.offers[i].image = r.image; render(); dirty = true;
+    setState('Foto hochgeladen – noch nicht veröffentlicht', 'warn');
+  } catch (err) { show('Foto-Upload fehlgeschlagen: ' + err.message, true); setState('Fehler', 'bad'); }
+};
+$('#saveLocal').onclick = async () => {
+  try { await saveLocal(); show('Gespeichert. Noch nicht auf GitHub – dafür „Veröffentlichen“ drücken.'); }
+  catch (err) { show('Speichern fehlgeschlagen: ' + err.message, true); setState('Fehler', 'bad'); }
+};
+$('#publish').onclick = async () => {
+  const btn = $('#publish'); btn.disabled = true;
+  try {
+    await saveLocal();
+    setState('Veröffentliche …');
+    show('Lade nach GitHub hoch …');
+    const r = await api('/api/publish', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ message: 'Shop: Angebote aktualisiert' }) });
+    if (!r.ok){
+      setState('Fehler beim Veröffentlichen', 'bad');
+      show(r.message + '\n\n' + (r.steps || []).map(s => s.step + ': ' + (s.out || (s.ok ? 'ok' : 'Fehler'))).join('\n'), true);
+    } else {
+      setState(r.changed ? 'Veröffentlicht' : 'Keine Änderungen', 'good');
+      show(r.message, false);
+    }
+  } catch (err) { show('Fehler: ' + err.message, true); setState('Fehler', 'bad'); }
+  finally { btn.disabled = false; }
+};
+
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+(async () => {
+  try {
+    data = await api('/api/data');
+    data.offers = data.offers || [];
+    render(); setState('Bereit');
+  } catch (err) { setState('Fehler beim Laden', 'bad'); show(err.message, true); }
+})();
+</script>
+</body>
+</html>
