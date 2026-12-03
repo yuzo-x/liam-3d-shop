@@ -3,7 +3,35 @@
     "whatsapp": "",
     "email": ""
   },
-  "colors": [],
-  "categories": ["Fidget", "Gadgets", "Tools", "Deko", "Sonstiges"],
-  "offers": []
+  "categories": [
+    "Fidget",
+    "Gadgets",
+    "Tools",
+    "Deko",
+    "Sonstiges"
+  ],
+  "offers": [
+    {
+      "id": "omx81vk1otf0",
+      "title": "Unendlichkeitswürfel",
+      "category": "Fidget",
+      "desc": "",
+      "price": 3.5,
+      "colors": [
+        "Schwarz",
+        "blau",
+        "rot",
+        "orange",
+        "weiß",
+        "lila",
+        "grün",
+        "pink",
+        "matt schwarz",
+        "grün gold schwarz",
+        "gold"
+      ],
+      "image": "foto-mx821cby.webp",
+      "active": true
+    }
+  ]
 }
