@@ -1,0 +1,13 @@
+{
+  "name": "liam-3d-shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Schul-Shop für 3D-Druck mit Barzahlung",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Liam · 3D-Druck</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">L</div>
+      <div><h1>Liam · 3D-Druck</h1><p class="sub">Schul-Shop · Barzahlung in der Klasse</p></div>
+    </div>
+  </header>
+
+  <section class="notice">
+    <div class="steps">
+      <div><span>1</span>Angebot wählen und bestellen</div>
+      <div><span>2</span>Abholung am nächsten Schultag</div>
+      <div><span>3</span>Bar bezahlen bei Liam – Pflicht</div>
+    </div>
+  </section>
+
+  <nav id="cats" class="cats"></nav>
+  <div id="status" class="empty">Lade Angebote …</div>
+  <div id="grid" class="grid"></div>
+</div>
+
+<div id="modal" class="overlay" hidden>
+  <form id="orderForm" class="card modal">
+    <button type="button" class="x" id="mClose" aria-label="Schließen">×</button>
+    <h2 id="mTitle"></h2>
+    <p id="mPrice" class="muted" style="margin-bottom:18px"></p>
+    <label>Dein Name<input name="name" required maxlength="60" autocomplete="name"></label>
+    <label>Klasse<input name="klasse" required maxlength="20"></label>
+    <label>Anzahl<input name="qty" type="number" min="1" max="20" value="1" required></label>
+    <label>Notiz (optional)<textarea name="note" rows="2" maxlength="200"></textarea></label>
+    <div id="colorBox" class="colorbox" hidden>
+      <div class="lbl">Farbe <span id="colorName"></span></div>
+      <div id="colorOpts" class="swatches"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="ok" required> Ich weiß: Ich bekomme es am nächsten Schultag und muss bar bezahlen.</label>
+    <button class="btn wide" type="submit" id="oSave">Verbindlich bestellen</button>
+    <p id="oMsg" class="msg" style="margin-top:12px"></p>
+  </form>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => Number(n || 0).toLocaleString('de-DE', {style:'currency', currency:'EUR'});
+
+let offers = [], categories = [], activeCat = 'Alle', current = null, pickedColor = '';
+
+// Farbnamen → Anzeige-Farbe (unbekannte Namen bekommen Grau)
+const SWATCHES = {
+  'schwarz':'#0a0a0a','weiß':'#f2f2f2','weiss':'#f2f2f2','grau':'#8a8a92','silber':'#c9c9cf',
+  'rot':'#e5484d','orange':'#ff7a1a','gelb':'#f5c542','grün':'#30a46c','gruen':'#30a46c','neon grün':'#7CFF6B',
+  'blau':'#3b82f6','hellblau':'#7dd3fc','lila':'#8b5cf6','pink':'#ec4899','braun':'#8b5a2b',
+  'beige':'#d8c3a5','transparent':'linear-gradient(135deg,#2a2a2e 0 45%,#9a9aa3 45% 55%,#2a2a2e 55%)'
+};
+const swatch = name => SWATCHES[String(name).trim().toLowerCase()] || '#6e6e78';
+
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+function renderCats(){
+  const used = new Set(offers.map(o => o.category));
+  const list = ['Alle', ...categories.filter(c => used.has(c) || c === activeCat)];
+  $('#cats').innerHTML = list.map(c =>
+    `<button class="chip ${c === activeCat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+}
+$('#cats').onclick = e => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  activeCat = b.dataset.cat; renderCats(); renderGrid();
+};
+
+function renderGrid(){
+  const vis = offers.filter(o => activeCat === 'Alle' || o.category === activeCat);
+  $('#status').hidden = vis.length > 0;
+  $('#status').textContent = offers.length ? 'In dieser Kategorie gibt es gerade nichts.' : 'Noch keine Angebote – schau bald wieder vorbei.';
+  $('#grid').innerHTML = vis.map(o => `
+    <article class="card item">
+      <div class="pic">
+        ${o.imageId ? `<img src="/uploads/${esc(o.imageId)}" alt="${esc(o.title)}" loading="lazy">` : 'kein Bild'}
+        <span class="tag">${esc(o.category)}</span>
+      </div>
+      <div class="body">
+        <h3>${esc(o.title)}</h3>
+        <p class="muted">${esc(o.desc || '')}</p>
+        ${(o.colors || []).length ? `<div class="dots">${o.colors.map(c => `<i title="${esc(c)}" style="background:${swatch(c)}"></i>`).join('')}</div>` : ''}
+        <div class="foot"><strong>${eur(o.price)}</strong><button class="btn sm" data-order="${esc(o.id)}">Bestellen</button></div>
+      </div>
+    </article>`).join('');
+}
+$('#grid').onclick = e => {
+  const b = e.target.closest('[data-order]'); if (b) openOrder(b.dataset.order);
+};
+
+function openOrder(id){
+  current = offers.find(o => o.id === id); if (!current) return;
+  $('#mTitle').textContent = current.title;
+  $('#mPrice').textContent = eur(current.price) + ' · bar bei Liam bezahlen';
+  $('#orderForm').reset(); $('#oMsg').textContent = '';
+  pickedColor = '';
+  const colors = current.colors || [];
+  $('#colorBox').hidden = !colors.length;
+  $('#colorOpts').innerHTML = colors.map(c =>
+    `<button type="button" class="swatch" data-color="${esc(c)}" title="${esc(c)}" aria-label="${esc(c)}" style="background:${swatch(c)}"></button>`).join('');
+  $('#colorName').textContent = '';
+  $('#modal').hidden = false;
+}
+$('#colorOpts').onclick = e => {
+  const b = e.target.closest('[data-color]'); if (!b) return;
+  pickedColor = b.dataset.color;
+  document.querySelectorAll('#colorOpts .swatch').forEach(s => s.classList.toggle('on', s === b));
+  $('#colorName').textContent = '· ' + pickedColor;
+  $('#oMsg').textContent = '';
+};
+$('#mClose').onclick = () => $('#modal').hidden = true;
+$('#modal').onclick = e => { if (e.target.id === 'modal') $('#modal').hidden = true; };
+
+$('#orderForm').onsubmit = async e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  if ((current.colors || []).length && !pickedColor){
+    $('#oMsg').textContent = 'Bitte eine Farbe auswählen.';
+    return;
+  }
+  const btn = $('#oSave'); btn.disabled = true; $('#oMsg').textContent = '';
+  try {
+    const r = await fetch('/api/orders', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ offerId: current.id, name: d.name, klasse: d.klasse, qty: d.qty, note: d.note, color: pickedColor, ok: d.ok === 'on' })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Fehler');
+    $('#modal').hidden = true;
+    toast('Bestellt. Du bekommst es am nächsten Schultag – bitte bar bezahlen.');
+  } catch (err) {
+    $('#oMsg').textContent = err.message;
+  } finally { btn.disabled = false; }
+};
+
+async function load(){
+  try {
+    const [c, o] = await Promise.all([fetch('/api/categories').then(r => r.json()), fetch('/api/offers').then(r => r.json())]);
+    categories = c; offers = o;
+    renderCats(); renderGrid();
+  } catch (err) {
+    $('#status').textContent = 'Der Shop ist gerade nicht erreichbar.';
+  }
+}
+load();
+</script>
+</body>
+</html>

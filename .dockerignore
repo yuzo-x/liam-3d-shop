@@ -1,0 +1,7 @@
+data
+uploads
+*.log
+*.tmp
+node_modules
+.git
+README.md

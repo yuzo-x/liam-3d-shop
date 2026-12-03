@@ -1,0 +1,17 @@
+# Render Blueprint: Liam 3D-Druck Shop
+# Hinweis: Persistente Disks gibt es bei Render nur im bezahlten Plan (Starter).
+services:
+  - type: web
+    name: liam-3d-shop
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/categories
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false          # wird beim Anlegen im Dashboard eingetragen, nicht im Code
+      - key: DATA_DIR
+        value: /data
+    disk:
+      name: shop-data
+      mountPath: /data
+      sizeGB: 1

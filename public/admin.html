@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Admin · Liam 3D-Druck</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">L</div>
+      <div><h1>Admin</h1><p class="sub">Angebote und Bestellungen</p></div>
+    </div>
+    <div id="top" class="row" hidden>
+      <nav class="tabs">
+        <button class="tab on" data-t="orders">Bestellungen</button>
+        <button class="tab" data-t="offers">Angebote</button>
+      </nav>
+      <button class="ghost" id="logout">Abmelden</button>
+    </div>
+  </header>
+
+  <!-- Login -->
+  <section id="loginView" class="card pad login" hidden>
+    <h2>Anmelden</h2>
+    <form id="loginForm">
+      <label>Passwort<input type="password" id="pw" required autocomplete="current-password"></label>
+      <button class="btn wide" type="submit">Anmelden</button>
+      <p id="loginMsg" class="msg" style="margin-top:12px"></p>
+    </form>
+  </section>
+
+  <!-- Bestellungen -->
+  <section id="ordersView" hidden>
+    <div id="newBox" class="new" hidden>
+      <span id="newText"></span>
+      <button class="ghost" id="soundBtn">Ton aktivieren</button>
+    </div>
+    <div class="card pad">
+      <h2>Bestellungen</h2>
+      <p id="sum" class="muted" style="margin-bottom:16px"></p>
+      <div id="orders" class="list"></div>
+    </div>
+  </section>
+
+  <!-- Angebote -->
+  <section id="offersView" hidden>
+    <div class="adminGrid">
+      <div class="card pad">
+        <h2 id="formTitle">Neues Angebot</h2>
+        <form id="offerForm">
+          <label>Foto<input type="file" id="fFile" accept="image/*"></label>
+          <img id="preview" class="preview" hidden alt="">
+          <label>Titel<input id="fTitle" required maxlength="80"></label>
+          <label>Kategorie<select id="fCat"></select></label>
+          <label>Farben (durch Komma getrennt, leer = keine Auswahl)<input id="fColors" maxlength="300" placeholder="Schwarz, Weiß, Neon Grün"></label>
+          <label>Beschreibung<textarea id="fDesc" rows="3" maxlength="400"></textarea></label>
+          <label>Preis (€)<input id="fPrice" type="number" step="0.5" min="0" required></label>
+          <label class="check"><input type="checkbox" id="fActive" checked> Im Shop sichtbar</label>
+          <div class="row">
+            <button class="btn" type="submit" id="fSave">Speichern</button>
+            <button class="ghost" type="button" id="fReset">Leeren</button>
+          </div>
+          <p id="fMsg" class="msg" style="margin-top:12px"></p>
+        </form>
+      </div>
+      <div class="card pad">
+        <h2>Angebote</h2>
+        <div id="adminOffers" class="list"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => Number(n || 0).toLocaleString('de-DE', {style:'currency', currency:'EUR'});
+const LABEL = {offen:'Offen · nicht bezahlt', bezahlt:'Bezahlt', abgeholt:'Abgeholt'};
+const NEXT = {offen:'bezahlt', bezahlt:'abgeholt', abgeholt:'offen'};
+
+let offers = [], orders = [], categories = [], editId = null, photoFile = null;
+let knownOpen = null, soundOn = false, pollTimer = null;
+
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3000);
+}
+async function api(path, opts = {}){
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  if (r.status === 401 && path !== '/api/admin/login') { showLogin(); throw new Error('Nicht angemeldet'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Fehler');
+  return data;
+}
+
+/* ---------- Login ---------- */
+function showLogin(){
+  stopPolling();
+  $('#top').hidden = true; $('#ordersView').hidden = true; $('#offersView').hidden = true;
+  $('#loginView').hidden = false; $('#pw').focus();
+}
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#pw').value }) });
+    $('#pw').value = ''; $('#loginMsg').textContent = '';
+    startApp();
+  } catch (err) { $('#loginMsg').textContent = err.message; }
+};
+$('#logout').onclick = async () => {
+  await api('/api/admin/logout', { method: 'POST' }).catch(() => {});
+  showLogin();
+};
+
+/* ---------- Start ---------- */
+async function startApp(){
+  $('#loginView').hidden = true; $('#top').hidden = false;
+  categories = await fetch('/api/categories').then(r => r.json());
+  $('#fCat').innerHTML = categories.map(c => `<option>${esc(c)}</option>`).join('');
+  await Promise.all([loadOffers(), loadOrders()]);
+  showTab('orders');
+  startPolling();
+}
+async function loadOffers(){ offers = await api('/api/admin/offers'); renderOffers(); }
+async function loadOrders(){
+  orders = await api('/api/admin/orders');
+  renderOrders();
+  const open = orders.filter(o => o.status === 'offen');
+  // Neue offene Bestellung seit dem letzten Check → Hinweis + Ton
+  if (knownOpen !== null && open.length > knownOpen){
+    const diff = open.length - knownOpen;
+    $('#newText').textContent = `${diff} neue ${diff === 1 ? 'Bestellung' : 'Bestellungen'}`;
+    $('#newBox').hidden = false;
+    document.title = `(${open.length}) Admin · Liam 3D-Druck`;
+    if (soundOn) beep();
+  }
+  knownOpen = open.length;
+  if (!open.length) document.title = 'Admin · Liam 3D-Druck';
+}
+function startPolling(){
+  stopPolling();
+  pollTimer = setInterval(() => loadOrders().catch(() => {}), 8000);
+}
+function stopPolling(){ clearInterval(pollTimer); pollTimer = null; knownOpen = null; }
+
+$('#soundBtn').onclick = () => {
+  soundOn = true; beep();
+  $('#soundBtn').textContent = 'Ton an';
+};
+function beep(){
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.08;
+    o.connect(g); g.connect(ctx.destination); o.start();
+    setTimeout(() => { o.stop(); ctx.close(); }, 180);
+  } catch {}
+}
+
+/* ---------- Tabs ---------- */
+function showTab(t){
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $('#ordersView').hidden = t !== 'orders';
+  $('#offersView').hidden = t !== 'offers';
+  if (t === 'orders') $('#newBox').hidden = true;
+}
+document.querySelector('.tabs').onclick = e => {
+  const b = e.target.closest('[data-t]'); if (b) showTab(b.dataset.t);
+};
+
+/* ---------- Bestellungen ---------- */
+function renderOrders(){
+  const unpaid = orders.filter(o => o.status === 'offen').reduce((s, o) => s + (o.total || 0), 0);
+  $('#sum').textContent = `${orders.length} Bestellungen · noch zu kassieren: ${eur(unpaid)}`;
+  $('#orders').innerHTML = orders.length ? orders.map(o => `
+    <div class="row-item">
+      <div class="grow">
+        <h3>${esc(o.name)} <span class="muted">· ${esc(o.klasse)}</span></h3>
+        <div>${esc(o.qty)}× ${esc(o.offerTitle)}${o.color ? ' · <b>Farbe: ' + esc(o.color) + '</b>' : ''} · <span style="font-variant-numeric:tabular-nums">${eur(o.total)}</span></div>
+        ${o.note ? `<div class="muted">„${esc(o.note)}“</div>` : ''}
+        <div class="muted" style="font-size:11.5px">${new Date(o.createdAt).toLocaleString('de-DE')}</div>
+      </div>
+      <button class="pill ${esc(o.status)}" data-status="${esc(o.id)}" data-next="${esc(NEXT[o.status])}">${esc(LABEL[o.status])}</button>
+      <button class="ghost danger" data-odel="${esc(o.id)}">Löschen</button>
+    </div>`).join('') : '<p class="empty">Noch keine Bestellungen.</p>';
+}
+$('#orders').onclick = async e => {
+  const st = e.target.closest('[data-status]');
+  if (st){
+    try { await api('/api/admin/orders/' + st.dataset.status, { method: 'PATCH', body: JSON.stringify({ status: st.dataset.next }) }); await loadOrders(); }
+    catch (err) { toast(err.message); }
+    return;
+  }
+  const del = e.target.closest('[data-odel]');
+  if (del) armClick(del, async () => {
+    await api('/api/admin/orders/' + del.dataset.odel, { method: 'DELETE' });
+    await loadOrders(); toast('Bestellung gelöscht');
+  });
+};
+
+/* ---------- Angebote ---------- */
+function renderOffers(){
+  $('#adminOffers').innerHTML = offers.length ? offers.map(o => `
+    <div class="row-item">
+      <div class="thumb">${o.imageId ? `<img src="/uploads/${esc(o.imageId)}" alt="">` : '–'}</div>
+      <div class="grow"><h3>${esc(o.title)}</h3><div class="muted">${esc(o.category || 'Sonstiges')} · ${eur(o.price)}${(o.colors || []).length ? ' · ' + (o.colors || []).length + ' Farben' : ''}${o.active === false ? ' · ausgeblendet' : ''}</div></div>
+      <button class="ghost" data-edit="${esc(o.id)}">Bearbeiten</button>
+      <button class="ghost danger" data-del="${esc(o.id)}">Löschen</button>
+    </div>`).join('') : '<p class="muted">Noch keine Angebote.</p>';
+}
+$('#adminOffers').onclick = e => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed){
+    const o = offers.find(x => x.id === ed.dataset.edit); if (!o) return;
+    editId = o.id; photoFile = null;
+    $('#fTitle').value = o.title || ''; $('#fCat').value = o.category || 'Sonstiges';
+    $('#fColors').value = (o.colors || []).join(', ');
+    $('#fDesc').value = o.desc || ''; $('#fPrice').value = o.price ?? '';
+    $('#fActive').checked = o.active !== false;
+    $('#formTitle').textContent = 'Angebot bearbeiten';
+    if (o.imageId){ $('#preview').src = '/uploads/' + o.imageId; $('#preview').hidden = false; }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  const del = e.target.closest('[data-del]');
+  if (del) armClick(del, async () => {
+    await api('/api/admin/offers/' + del.dataset.del, { method: 'DELETE' });
+    await loadOffers(); toast('Angebot gelöscht');
+  });
+};
+
+function armClick(btn, fn){
+  if (!btn.dataset.armed){
+    btn.dataset.armed = '1'; btn.dataset.label = btn.textContent; btn.textContent = 'Sicher?';
+    setTimeout(() => { delete btn.dataset.armed; btn.textContent = btn.dataset.label; }, 3000);
+    return;
+  }
+  fn().catch(err => toast(err.message));
+}
+
+async function shrink(file){
+  const img = await createImageBitmap(file);
+  const s = Math.min(1, 1200 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+$('#fFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  photoFile = await shrink(f);
+  $('#preview').src = URL.createObjectURL(photoFile);
+  $('#preview').hidden = false;
+};
+function resetForm(){
+  $('#offerForm').reset(); editId = null; photoFile = null;
+  $('#preview').hidden = true; $('#preview').removeAttribute('src');
+  $('#formTitle').textContent = 'Neues Angebot'; $('#fActive').checked = true; $('#fMsg').textContent = '';
+}
+$('#fReset').onclick = resetForm;
+
+$('#offerForm').onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('#fSave'); btn.disabled = true; $('#fMsg').textContent = 'Speichere …';
+  try {
+    let imageId = editId ? (offers.find(o => o.id === editId)?.imageId || null) : null;
+    if (photoFile){
+      const r = await fetch('/api/admin/upload', { method: 'POST', headers: {'Content-Type': 'image/jpeg'}, body: photoFile });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Upload fehlgeschlagen');
+      imageId = data.imageId;
+    }
+    const body = JSON.stringify({
+      title: $('#fTitle').value, category: $('#fCat').value, desc: $('#fDesc').value,
+      colors: $('#fColors').value.split(',').map(s => s.trim()).filter(Boolean),
+      price: $('#fPrice').value, active: $('#fActive').checked, imageId
+    });
+    await api(editId ? '/api/admin/offers/' + editId : '/api/admin/offers', { method: editId ? 'PUT' : 'POST', body });
+    resetForm(); await loadOffers(); toast('Angebot gespeichert');
+  } catch (err) {
+    $('#fMsg').textContent = err.message;
+  } finally { btn.disabled = false; }
+};
+
+/* ---------- Start: schon angemeldet? ---------- */
+api('/api/admin/me').then(startApp).catch(() => showLogin());
+</script>
+</body>
+</html>
