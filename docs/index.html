@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shop">
+<title>Liam · 3D-Druck</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">L</div>
+      <div><h1>Liam · 3D-Druck</h1><p class="sub">Schul-Shop · Barzahlung bei Übergabe</p></div>
+    </div>
+  </header>
+
+  <section class="notice">
+    <div class="steps">
+      <div><span>1</span>Angebot wählen und Bestellung schicken</div>
+      <div><span>2</span>Abholung am nächsten Schultag</div>
+      <div><span>3</span>Bar bezahlen bei Liam – Pflicht</div>
+    </div>
+  </section>
+
+  <nav id="cats" class="cats"></nav>
+  <div id="status" class="empty">Lade Angebote …</div>
+  <div id="grid" class="grid"></div>
+</div>
+
+<div id="modal" class="overlay" hidden>
+  <form id="orderForm" class="card modal">
+    <button type="button" class="x" id="mClose" aria-label="Schließen">×</button>
+    <h2 id="mTitle"></h2>
+    <p id="mPrice" class="muted" style="margin-bottom:18px"></p>
+    <label>Dein Name<input name="name" required maxlength="60" autocomplete="name"></label>
+    <label>Klasse<input name="klasse" required maxlength="20"></label>
+    <label>Anzahl<input name="qty" type="number" min="1" max="20" value="1" required></label>
+    <div id="colorBox" class="colorbox" hidden>
+      <div class="lbl">Farbe <span id="colorName"></span></div>
+      <div id="colorOpts" class="swatches"></div>
+    </div>
+    <label>Notiz (optional)<textarea name="note" rows="2" maxlength="200"></textarea></label>
+    <label class="check"><input type="checkbox" name="ok" required> Ich weiß: Ich bekomme es am nächsten Schultag und muss bar bezahlen.</label>
+    <button class="btn wide" type="submit">Bestellung vorbereiten</button>
+    <p id="oMsg" class="msg" style="margin-top:12px"></p>
+  </form>
+</div>
+
+<div id="sendModal" class="overlay" hidden>
+  <div class="card modal">
+    <button type="button" class="x" id="sClose" aria-label="Schließen">×</button>
+    <h2>Bestellung senden</h2>
+    <p class="muted" style="margin-bottom:14px">Schick sie Liam per Nachricht. Die Bestellung ist erst mit seiner Bestätigung gültig.</p>
+    <pre id="sendText" class="pre"></pre>
+    <div class="stack-btns">
+      <a id="waBtn" class="btn wide" target="_blank" rel="noopener" hidden>Per WhatsApp senden</a>
+      <a id="mailBtn" class="ghost wide" hidden>Per E-Mail senden</a>
+      <button id="copyBtn" class="ghost wide" type="button">Text kopieren</button>
+    </div>
+    <p id="sMsg" class="msg" style="margin-top:12px"></p>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
