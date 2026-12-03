@@ -79,6 +79,29 @@
       ],
       "image": "foto-mx828ad4.webp",
       "active": true
+    },
+    {
+      "id": "omx828z2l7bg",
+      "title": "Verdrehte Bao Buns",
+      "category": "Fidget",
+      "desc": "",
+      "price": 4.5,
+      "colors": [
+        "Schwarz",
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
+      ],
+      "image": "foto-mx8297e1.webp",
+      "active": true
     }
   ]
 }
