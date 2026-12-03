@@ -22,6 +22,7 @@ const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 // ---------- Admin-Passwort ----------
@@ -39,6 +40,7 @@ let db = { offers: [], orders: [] };
 try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { /* erster Start */ }
 db.offers ||= [];
 db.orders ||= [];
+db.pushSubs ||= [];
 
 let saveQueue = Promise.resolve();
 function save() {
@@ -49,6 +51,96 @@ function save() {
     fs.renameSync(tmp, DATA_FILE);
   }).catch(err => console.error('Speichern fehlgeschlagen:', err));
   return saveQueue;
+}
+
+// ---------- Web Push (VAPID, RFC 8291 / 8292) ----------
+const VAPID_FILE = path.join(DATA_ROOT, 'data', 'vapid.json');
+const b64u = buf => Buffer.from(buf).toString('base64url');
+function loadVapid() {
+  if (process.env.VAPID_PUBLIC && process.env.VAPID_PRIVATE) {
+    return { publicKey: process.env.VAPID_PUBLIC, privateKey: process.env.VAPID_PRIVATE };
+  }
+  try { return JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8')); } catch { /* erster Start */ }
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const pub = publicKey.export({ format: 'jwk' });
+  const priv = privateKey.export({ format: 'jwk' });
+  const keys = {
+    publicKey: b64u(Buffer.concat([Buffer.from([4]), Buffer.from(pub.x, 'base64url'), Buffer.from(pub.y, 'base64url')])),
+    privateKey: priv.d,
+  };
+  fs.mkdirSync(path.dirname(VAPID_FILE), { recursive: true });
+  fs.writeFileSync(VAPID_FILE, JSON.stringify(keys));
+  return keys;
+}
+const vapid = loadVapid();
+let vapidKeyObject = null;
+function vapidPrivate() {
+  if (!vapidKeyObject) {
+    const pub = Buffer.from(vapid.publicKey, 'base64url');
+    vapidKeyObject = crypto.createPrivateKey({
+      key: { kty: 'EC', crv: 'P-256', x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33, 65)), d: vapid.privateKey },
+      format: 'jwk',
+    });
+  }
+  return vapidKeyObject;
+}
+function vapidAuth(endpoint) {
+  const header = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const payload = b64u(JSON.stringify({
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: 'https://github.com/yuzo-x/liam-3d-shop',
+  }));
+  const data = header + '.' + payload;
+  const sig = crypto.sign('sha256', Buffer.from(data), { key: vapidPrivate(), dsaEncoding: 'ieee-p1363' });
+  return `vapid t=${data}.${b64u(sig)}, k=${vapid.publicKey}`;
+}
+function encryptPush(sub, text) {
+  const uaPublic = Buffer.from(sub.keys.p256dh, 'base64url');
+  const authSecret = Buffer.from(sub.keys.auth, 'base64url');
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const asPublic = ecdh.getPublicKey();
+  const shared = ecdh.computeSecret(uaPublic);
+  const hkdf = (salt, ikm, info, len) => Buffer.from(crypto.hkdfSync('sha256', ikm, salt, info, len));
+  const prk = hkdf(authSecret, shared, Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]), 32);
+  const salt = crypto.randomBytes(16);
+  const cek = hkdf(salt, prk, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = hkdf(salt, prk, Buffer.from('Content-Encoding: nonce\0'), 12);
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const padded = Buffer.concat([Buffer.from(text, 'utf8'), Buffer.from([2])]);
+  const enc = Buffer.concat([cipher.update(padded), cipher.final(), cipher.getAuthTag()]);
+  const rs = Buffer.alloc(4);
+  rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, enc]);
+}
+async function sendPush(sub, data) {
+  const res = await fetch(sub.endpoint, {
+    method: 'POST',
+    headers: {
+      TTL: '86400',
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
+      Authorization: vapidAuth(sub.endpoint),
+    },
+    body: encryptPush(sub, JSON.stringify(data)),
+  });
+  if (res.status === 404 || res.status === 410) {
+    db.pushSubs = db.pushSubs.filter(s => s.endpoint !== sub.endpoint);
+    save();
+  }
+  return res.status;
+}
+function notifyAdmins(data) {
+  return Promise.allSettled(db.pushSubs.map(sub => sendPush(sub, data)));
+}
+function notifyNewOrder(order) {
+  const price = order.total.toFixed(2).replace('.', ',') + ' €';
+  notifyAdmins({
+    title: 'Neue Bestellung',
+    body: `${order.qty}× ${order.offerTitle}${order.color ? ' (' + order.color + ')' : ''} · ${order.name} · ${order.klasse} · ${price}`,
+    url: '/admin',
+  });
 }
 
 // ---------- Hilfsfunktionen ----------
@@ -112,6 +204,7 @@ async function api(req, res, url) {
   const p = url.pathname, m = req.method;
 
   if (m === 'GET' && p === '/api/categories') return json(res, 200, CATEGORIES);
+  if (m === 'GET' && p === '/api/push/key') return json(res, 200, { publicKey: vapid.publicKey });
   if (m === 'GET' && p === '/api/offers') {
     return json(res, 200, db.offers.filter(o => o.active !== false).map(publicOffer));
   }
@@ -142,6 +235,20 @@ async function api(req, res, url) {
   if (!isAdmin(req)) return json(res, 401, { error: 'Nicht angemeldet' });
 
   if (m === 'GET' && p === '/api/admin/me') return json(res, 200, { ok: true });
+  if (m === 'POST' && p === '/api/admin/push/subscribe') {
+    const b = await readBody(req, MAX_JSON_BYTES);
+    if (typeof b.endpoint !== 'string' || !b.endpoint.startsWith('https://') || typeof b.keys?.p256dh !== 'string' || typeof b.keys?.auth !== 'string') {
+      return json(res, 400, { error: 'Ungültige Benachrichtigungs-Anmeldung' });
+    }
+    db.pushSubs = db.pushSubs.filter(s => s.endpoint !== b.endpoint);
+    db.pushSubs.push({ endpoint: b.endpoint, keys: { p256dh: b.keys.p256dh, auth: b.keys.auth } });
+    save();
+    return json(res, 201, { ok: true, devices: db.pushSubs.length });
+  }
+  if (m === 'POST' && p === '/api/admin/push/test') {
+    await notifyAdmins({ title: 'Shop', body: 'Benachrichtigungen funktionieren.', url: '/admin' });
+    return json(res, 200, { ok: true, devices: db.pushSubs.length });
+  }
   if (m === 'GET' && p === '/api/admin/offers') return json(res, 200, db.offers);
   if (m === 'POST' && p === '/api/admin/offers') return saveOffer(req, res, null);
   if (m === 'POST' && p === '/api/admin/upload') return uploadImage(req, res);
@@ -208,6 +315,7 @@ async function createOrder(req, res) {
   };
   db.orders.push(order);
   save();
+  notifyNewOrder(order);
   json(res, 201, { ok: true, total: order.total });
 }
 

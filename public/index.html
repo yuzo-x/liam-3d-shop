@@ -6,6 +6,11 @@
 <meta name="color-scheme" content="dark">
 <title>Liam · 3D-Druck</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shop">
+<link rel="apple-touch-icon" href="/icon-192.png">
 </head>
 <body>
 <div class="wrap">
@@ -158,6 +163,7 @@ async function load(){
   }
 }
 load();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script>
 </body>
 </html>

@@ -6,6 +6,11 @@
 <meta name="color-scheme" content="dark">
 <title>Admin · Liam 3D-Druck</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shop">
+<link rel="apple-touch-icon" href="/icon-192.png">
 </head>
 <body>
 <div class="wrap">
@@ -19,6 +24,7 @@
         <button class="tab on" data-t="orders">Bestellungen</button>
         <button class="tab" data-t="offers">Angebote</button>
       </nav>
+      <button class="ghost" id="pushBtn">Benachrichtigungen aktivieren</button>
       <button class="ghost" id="logout">Abmelden</button>
     </div>
   </header>
@@ -120,6 +126,7 @@ $('#logout').onclick = async () => {
 /* ---------- Start ---------- */
 async function startApp(){
   $('#loginView').hidden = true; $('#top').hidden = false;
+  refreshPushBtn();
   categories = await fetch('/api/categories').then(r => r.json());
   $('#fCat').innerHTML = categories.map(c => `<option>${esc(c)}</option>`).join('');
   await Promise.all([loadOffers(), loadOrders()]);
@@ -286,6 +293,50 @@ $('#offerForm').onsubmit = async e => {
     $('#fMsg').textContent = err.message;
   } finally { btn.disabled = false; }
 };
+
+/* ---------- Push-Benachrichtigungen ---------- */
+function urlB64ToUint8Array(b64){
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+async function pushState(){
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
+  const reg = await navigator.serviceWorker.getRegistration('/');
+  const sub = reg && await reg.pushManager.getSubscription();
+  return sub ? 'on' : 'off';
+}
+async function refreshPushBtn(){
+  const st = await pushState();
+  const btn = $('#pushBtn');
+  if (st === 'unsupported'){ btn.textContent = 'Push nicht unterstützt'; btn.disabled = true; return; }
+  btn.textContent = st === 'on' ? 'Benachrichtigungen an · Test' : 'Benachrichtigungen aktivieren';
+  btn.dataset.state = st;
+}
+$('#pushBtn').onclick = async () => {
+  try {
+    if ($('#pushBtn').dataset.state === 'on'){
+      await api('/api/admin/push/test', { method: 'POST' });
+      toast('Test-Nachricht gesendet');
+      return;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)){
+      toast('Push wird hier nicht unterstützt. Auf dem iPhone: Shop zum Home-Bildschirm hinzufügen und von dort öffnen.');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted'){ toast('Benachrichtigungen wurden nicht erlaubt.'); return; }
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const { publicKey } = await fetch('/api/push/key').then(r => r.json());
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(publicKey) });
+    await api('/api/admin/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
+    toast('Benachrichtigungen aktiv');
+  } catch (err) {
+    toast('Fehler: ' + (err.message || err));
+  } finally { refreshPushBtn(); }
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 /* ---------- Start: schon angemeldet? ---------- */
 api('/api/admin/me').then(startApp).catch(() => showLogin());
