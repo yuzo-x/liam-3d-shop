@@ -148,6 +148,29 @@
       ],
       "image": "foto-mx82cbj8.webp",
       "active": true
+    },
+    {
+      "id": "omx82chhlhpx",
+      "title": "Axolotl Fidget Gelenkiges Süßes Spielzeug",
+      "category": "Fidget",
+      "desc": "",
+      "price": 3.5,
+      "colors": [
+        "Schwarz",
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
+      ],
+      "image": "foto-mx82cu7z.webp",
+      "active": true
     }
   ]
 }
