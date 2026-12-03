@@ -56,6 +56,29 @@
       ],
       "image": "foto-mx827npx.webp",
       "active": true
+    },
+    {
+      "id": "omx827uc7hg1",
+      "title": "Twisty Fidget Ball",
+      "category": "Fidget",
+      "desc": "",
+      "price": 2.5,
+      "colors": [
+        "Schwarz",
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
+      ],
+      "image": "foto-mx828ad4.webp",
+      "active": true
     }
   ]
 }
