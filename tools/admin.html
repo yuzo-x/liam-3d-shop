@@ -40,7 +40,10 @@
       <label>WhatsApp (Ländervorwahl ohne +, z. B. 4917012345678)<input id="wa" inputmode="numeric"></label>
       <label>E-Mail (optional)<input id="mail" type="email"></label>
     </div>
-    <label>Kategorien (durch Komma getrennt)<input id="cats"></label>
+    <div class="grid2">
+      <label>Kategorien (durch Komma getrennt)<input id="cats"></label>
+      <label>Farben (durch Komma getrennt, gelten für alle Angebote)<input id="colors" placeholder="Schwarz, Weiß, Neon Grün"></label>
+    </div>
   </section>
 
   <section class="card pad">
@@ -65,6 +68,7 @@ function render(){
   $('#wa').value = data.contact.whatsapp || '';
   $('#mail').value = data.contact.email || '';
   $('#cats').value = (data.categories || []).join(', ');
+  $('#colors').value = (data.colors || []).join(', ');
   $('#offers').innerHTML = data.offers.map((o, i) => `
     <div class="card pad ${o.active === false ? 'off' : ''}" data-i="${i}">
       <div class="grid2">
@@ -79,7 +83,11 @@ function render(){
             <label>Preis (€)<input data-f="price" type="number" step="0.5" min="0" value="${esc(o.price)}"></label>
           </div>
           <label>Beschreibung<textarea data-f="desc" rows="2">${esc(o.desc)}</textarea></label>
-          <label>Farben (Komma, leer = keine Auswahl)<input data-f="colors" value="${esc((o.colors || []).join(', '))}"></label>
+          <div class="lbl" style="margin-bottom:6px">Farben für dieses Angebot <span class="muted">(keine Haken = keine Auswahl)</span></div>
+          <div class="row" style="margin-bottom:14px">${(data.colors || []).map(c => {
+            const on = !Array.isArray(o.colors) || o.colors.includes(c);
+            return `<label class="check" style="margin:0"><input type="checkbox" data-color="${esc(c)}" ${on ? 'checked' : ''}> ${esc(c)}</label>`;
+          }).join('') || '<span class="muted">Noch keine Farben in der Liste oben.</span>'}</div>
           <label class="check"><input type="checkbox" data-f="active" ${o.active !== false ? 'checked' : ''}> Im Shop sichtbar</label>
           <div class="row" style="margin-top:6px"><button class="ghost danger" data-del="${i}" type="button">Löschen</button></div>
         </div>
@@ -91,15 +99,18 @@ function render(){
 function collect(){
   data.contact = { whatsapp: $('#wa').value.replace(/\D/g, ''), email: $('#mail').value.trim() };
   data.categories = $('#cats').value.split(',').map(s => s.trim()).filter(Boolean);
+  data.colors = $('#colors').value.split(',').map(s => s.trim()).filter(Boolean);
   document.querySelectorAll('[data-i]').forEach(card => {
     const o = data.offers[+card.dataset.i];
     card.querySelectorAll('[data-f]').forEach(el => {
       const f = el.dataset.f;
       if (f === 'active') o.active = el.checked;
-      else if (f === 'colors') o.colors = el.value.split(',').map(s => s.trim()).filter(Boolean);
       else if (f === 'price') o.price = el.value;
       else o[f] = el.value;
     });
+    // Farben: Haken werden gespeichert; ohne Haken keine Auswahl, Haken für alle = alle Farben
+    const boxes = [...card.querySelectorAll('[data-color]')];
+    if (boxes.length) o.colors = boxes.filter(b => b.checked).map(b => b.dataset.color).filter(c => data.colors.includes(c));
   });
 }
 
@@ -117,7 +128,7 @@ async function saveLocal(){
 
 $('#addOffer').onclick = () => {
   collect();
-  data.offers.push({ id: newId(), title: '', category: data.categories[0] || 'Sonstiges', desc: '', price: 0, colors: [], image: '', active: true });
+  data.offers.push({ id: newId(), title: '', category: data.categories[0] || 'Sonstiges', desc: '', price: 0, image: '', active: true });
   render(); dirty = true; setState('Ungespeichert', 'warn');
 };
 $('#offers').onclick = async e => {

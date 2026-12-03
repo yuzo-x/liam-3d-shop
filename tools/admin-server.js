@@ -42,13 +42,14 @@ function git(args) {
 }
 function readOffers() {
   try { return JSON.parse(fs.readFileSync(OFFERS, 'utf8')); }
-  catch { return { contact: { whatsapp: '', email: '' }, categories: [], offers: [] }; }
+  catch { return { contact: { whatsapp: '', email: '' }, categories: [], colors: [], offers: [] }; }
 }
 function cleanOffers(d) {
   const str = (v, max) => String(v ?? '').trim().slice(0, max);
   const out = {
     contact: { whatsapp: str(d?.contact?.whatsapp, 30).replace(/\D/g, ''), email: str(d?.contact?.email, 120) },
     categories: [...new Set((d?.categories || []).map(c => str(c, 30)).filter(Boolean))],
+    colors: [...new Set((d?.colors || []).map(c => str(c, 30)).filter(Boolean))].slice(0, 20),
     offers: [],
   };
   for (const o of (d?.offers || [])) {
@@ -62,7 +63,8 @@ function cleanOffers(d) {
       category: str(o.category, 30) || 'Sonstiges',
       desc: str(o.desc, 400),
       price,
-      colors: [...new Set((o.colors || []).map(c => str(c, 30)).filter(Boolean))].slice(0, 12),
+      // fehlt das Feld, gelten alle Farben aus der globalen Liste
+      colors: Array.isArray(o.colors) ? [...new Set(o.colors.map(c => str(c, 30)).filter(Boolean))].slice(0, 20) : undefined,
       image,
       active: o.active !== false,
     });

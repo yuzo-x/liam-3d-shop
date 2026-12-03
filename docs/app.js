@@ -126,7 +126,9 @@ async function load(){
     const r = await fetch('offers.json', { cache: 'no-cache' });
     if (!r.ok) throw new Error();
     data = await r.json();
-    offers = (data.offers || []).filter(o => o.active !== false);
+    // Angebote ohne eigene Farbauswahl bekommen die globale Farbliste
+    offers = (data.offers || []).filter(o => o.active !== false)
+      .map(o => ({ ...o, colors: Array.isArray(o.colors) ? o.colors : (data.colors || []) }));
     renderCats(); renderGrid();
   } catch {
     $('#status').textContent = 'Die Angebote konnten nicht geladen werden.';
