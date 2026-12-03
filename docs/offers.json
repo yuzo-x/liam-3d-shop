@@ -171,6 +171,29 @@
       ],
       "image": "foto-mx82cu7z.webp",
       "active": true
+    },
+    {
+      "id": "omx82e67d0bs",
+      "title": "Sakura Fidget Schlüsselanhänger",
+      "category": "Deko",
+      "desc": "",
+      "price": 2,
+      "colors": [
+        "Schwarz",
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
+      ],
+      "image": "foto-mx82e8vd.webp",
+      "active": true
     }
   ]
 }
