@@ -102,6 +102,29 @@
       ],
       "image": "foto-mx8297e1.webp",
       "active": true
+    },
+    {
+      "id": "omx82bh1wi6m",
+      "title": "Diskretes Fidget-Spielzeug",
+      "category": "Fidget",
+      "desc": "",
+      "price": 1,
+      "colors": [
+        "Schwarz",
+        "Weiß",
+        "Grau",
+        "Hellgrau",
+        "Dunkelgrau",
+        "Rot",
+        "Dunkelrot",
+        "Orange",
+        "Gelb",
+        "Grün",
+        "Dunkelgrün",
+        "Hellblau"
+      ],
+      "image": "foto-mx82bk3i.webp",
+      "active": true
     }
   ]
 }
